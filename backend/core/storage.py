@@ -9,11 +9,19 @@ from typing import Any, Protocol
 import cloudinary
 import cloudinary.uploader
 from fastapi import HTTPException
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from config import settings
 
 _MEDIA_DIR = os.getenv("MEDIA_DIR", "/app/media")
+
+
+def open_image(raw: bytes) -> Image.Image:
+    """Read an upload. RGB, because a JPEG cannot hold the transparency of a PNG or GIF."""
+    try:
+        return Image.open(BytesIO(raw)).convert("RGB")
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        raise HTTPException(status_code=400, detail="The file is not a valid image")
 
 
 class StorageProvider(Protocol):
@@ -32,7 +40,9 @@ class CloudinaryStorageProvider:
         )
 
     def _upload_variants_sync(self, file_name: str, raw: bytes, owner_key: str) -> dict[str, Any]:
-        image = Image.open(BytesIO(raw))
+        image = open_image(raw)
+        # An own name: two uploads with the same file name must not overwrite each other
+        image_id = uuid.uuid4().hex
 
         web = image.copy()
         web.thumbnail((1300, 720))
@@ -48,13 +58,13 @@ class CloudinaryStorageProvider:
 
         web_res = cloudinary.uploader.upload(
             web_buf,
-            public_id=f"{owner_key}/web_{file_name}",
+            public_id=f"{owner_key}/web_{image_id}",
             folder="giveandtake",
             resource_type="image",
         )
         mob_res = cloudinary.uploader.upload(
             mob_buf,
-            public_id=f"{owner_key}/mob_{file_name}",
+            public_id=f"{owner_key}/mob_{image_id}",
             folder="giveandtake",
             resource_type="image",
         )
@@ -88,12 +98,12 @@ class LocalStorageProvider:
         variant.save(dest_path, format="JPEG")
 
     async def upload_image_variants(self, file_name: str, raw: bytes, owner_key: str) -> dict[str, Any]:
-        base_name = f"{uuid.uuid4().hex}_{os.path.splitext(file_name)[0]}.jpg"
+        base_name = f"{uuid.uuid4().hex}.jpg"
         web_name = f"web_{base_name}"
         mob_name = f"mob_{base_name}"
         sub_dir = os.path.join(_MEDIA_DIR, owner_key)
 
-        image = Image.open(BytesIO(raw))
+        image = await asyncio.to_thread(open_image, raw)
 
         await asyncio.to_thread(self._save_variant, image, (1300, 720), os.path.join(sub_dir, web_name))
         await asyncio.to_thread(self._save_variant, image, (360, 720), os.path.join(sub_dir, mob_name))

@@ -1,3 +1,4 @@
+import uuid
 from typing import Any
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
@@ -25,6 +26,12 @@ async def upload_images(
     storage_provider = get_storage_provider()
 
     owner_key = (id or "").strip()
+    if owner_key:
+        # The key becomes a part of the path of the file
+        try:
+            owner_key = str(uuid.UUID(owner_key))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid id")
     result: list[dict[str, Any]] = []
 
     for file in files:

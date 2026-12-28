@@ -2,10 +2,15 @@ import uuid
 from typing import Any
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 from core.security import can_edit, next_number
 from core.utils import dt, paginate, to_bool, to_int
 from schemas.giver import GiverCreate, GiverUpdate
+
+
+def _json(value: Any) -> Jsonb | None:
+    return None if value is None else Jsonb(value)
 
 
 class GiverRepository:
@@ -106,7 +111,7 @@ class GiverRepository:
                           description, images, active, city_id
                 """,
                 (new_id, number, data.name, data.address, data.phone, data.description,
-                 data.images, data.active, data.city, user_id),
+                 _json(data.images), data.active, data.city, user_id),
             )
             row = await cur.fetchone()
         await self.conn.commit()
@@ -132,7 +137,8 @@ class GiverRepository:
         for key in data.model_fields_set:
             if key in field_map:
                 update_fields.append(f"{field_map[key]} = %s")
-                params.append(getattr(data, key))
+                value = getattr(data, key)
+                params.append(_json(value) if key == "images" else value)
 
         async with self.conn.cursor() as cur:
             if update_fields:

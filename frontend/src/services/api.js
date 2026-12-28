@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { userStoreObj } from '@/stores/users'
 
 const instance = axios.create({
   baseURL: '/api',
@@ -23,13 +24,15 @@ instance.interceptors.response.use(
     return response.data // Directly return the data for easier consumption
   },
   error => {
-    const errorMessage = error.response?.data?.detail || error.response?.data?.message || error.message
+    // FastAPI gives a list when a field is not valid
+    const detail = error.response?.data?.detail
+    const errorMessage = (Array.isArray(detail) ? detail[0]?.msg : detail) || error.response?.data?.message || error.message
     console.error('API Error:', errorMessage)
     
-    // You can handle specific error codes here
     if (error.response?.status === 401) {
-      // Handle unauthorized - could dispatch to auth store
-      // Example: router.push('/login')
+      // The token expired, or the account was closed
+      const userStore = userStoreObj()
+      if (userStore.token) userStore.logout()
     }
     
     return Promise.reject({

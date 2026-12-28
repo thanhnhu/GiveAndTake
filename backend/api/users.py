@@ -1,8 +1,9 @@
 import asyncio
 import psycopg
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from core.email import send_welcome_email_async
+from core.rate_limit import limit_auth
 from dependencies import CurrentUser, DBConn
 from repositories.user import UserRepository
 from schemas.user import UserCreate, UserOut, UserUpdate
@@ -13,7 +14,7 @@ router = APIRouter(tags=["Users"])
 _background_tasks: set = set()
 
 
-@router.post("/api/users/", response_model=UserOut, status_code=201)
+@router.post("/api/users/", response_model=UserOut, status_code=201, dependencies=[Depends(limit_auth)])
 async def create_user(payload: UserCreate, conn: DBConn) -> UserOut:
     try:
         user = await UserRepository(conn).create(payload)
@@ -44,8 +45,15 @@ async def get_user(user_id: int, conn: DBConn, auth_user: CurrentUser) -> UserOu
 async def update_user(user_id: int, payload: UserUpdate, conn: DBConn, auth_user: CurrentUser) -> UserOut:
     if not (auth_user["is_staff"] or auth_user["id"] == user_id):
         raise HTTPException(status_code=403, detail="Permission denied")
+    repo = UserRepository(conn)
+    if not auth_user["is_superuser"]:
+        # Nobody gives rights to themselves, and staff cannot take over a superuser
+        payload.is_staff = payload.is_superuser = payload.is_active = None
+        target = await repo.get_by_id(user_id)
+        if target and target["is_superuser"]:
+            raise HTTPException(status_code=403, detail="Permission denied")
     try:
-        result = await UserRepository(conn).update(user_id, payload)
+        result = await repo.update(user_id, payload)
     except psycopg.errors.UniqueViolation:
         raise HTTPException(status_code=400, detail="A user with that username already exists.")
     if result is None:

@@ -1,18 +1,19 @@
 import json
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
-from core.security import fetch_user_by_username, get_or_create_token, verify_django_password
+from core.rate_limit import limit_auth
+from core.security import fetch_user_by_username, get_or_create_token, verify_password
 from dependencies import DBConn
 from schemas.auth import LoginRequest, LoginResponse
 
 router = APIRouter(tags=["Auth"])
 
 
-@router.post("/api/auth/", response_model=LoginResponse)
+@router.post("/api/auth/", response_model=LoginResponse, dependencies=[Depends(limit_auth)])
 async def login(payload: LoginRequest, conn: DBConn) -> LoginResponse:
     user = await fetch_user_by_username(conn, payload.username.strip())
-    if not user or not user["is_active"] or not verify_django_password(payload.password, user["password"]):
+    if not user or not user["is_active"] or not await verify_password(payload.password, user["password"]):
         raise HTTPException(status_code=400, detail="Unable to log in with provided credentials.")
 
     token = await get_or_create_token(conn, user["id"])

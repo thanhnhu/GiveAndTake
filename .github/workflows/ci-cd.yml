@@ -1,4 +1,4 @@
-name: Build and Push to Github
+name: Test, build and push
 
 on:
   workflow_dispatch: # allow manual run
@@ -9,15 +9,23 @@ on:
     paths:
       - 'backend/**'
       - 'frontend/**'
+      - '.github/workflows/ci-cd.yml'
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   # Job trung gian để kiểm tra thư mục nào thực sự thay đổi
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # the changed files of a pull request
     outputs:
       # Started by hand, or a new branch: build everything, so that every image has its tag
-      backend: ${{ github.event_name != 'push' || github.event.created || steps.filter.outputs.backend == 'true' }}
-      frontend: ${{ github.event_name != 'push' || github.event.created || steps.filter.outputs.frontend == 'true' }}
+      backend: ${{ github.event_name == 'workflow_dispatch' || github.event.created || steps.filter.outputs.backend == 'true' }}
+      frontend: ${{ github.event_name == 'workflow_dispatch' || github.event.created || steps.filter.outputs.frontend == 'true' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -27,8 +35,54 @@ jobs:
             backend: 'backend/**'
             frontend: 'frontend/**'
 
-  build-and-push:
+  test-backend:
     needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: giveandtake
+          POSTGRES_PASSWORD: giveandtake
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -h localhost" --health-interval 2s --health-timeout 5s --health-retries 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11' # as in backend/Dockerfile
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: pytest
+
+  test-frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24 # as in frontend/Dockerfile
+          cache: yarn
+          cache-dependency-path: frontend/yarn.lock
+      - run: yarn install --frozen-lockfile
+      - run: yarn test
+      - run: yarn build
+
+  build-and-push:
+    needs: [changes, test-backend, test-frontend]
+    # A skipped test means that nothing changed there. A failed one stops the build.
+    if: ${{ !cancelled() && !failure() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

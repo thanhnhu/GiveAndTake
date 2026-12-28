@@ -1,4 +1,5 @@
 """Authentication and authorization helpers (no HTTP concerns)."""
+import asyncio
 import base64
 import hashlib
 import secrets
@@ -6,6 +7,10 @@ from typing import Any
 
 import psycopg
 from fastapi import HTTPException, Request
+
+# A token stops working after this time. Signing in during the second half gives a new one.
+TOKEN_LIFETIME_DAYS = 30
+TOKEN_RENEW_AFTER_DAYS = 15
 
 
 def parse_token_auth(request: Request) -> str | None:
@@ -30,8 +35,10 @@ async def fetch_user_by_token(
             FROM authtoken_token t
             JOIN auth_user u ON u.id = t.user_id
             WHERE t.key = %s
+              AND u.is_active
+              AND t.created > NOW() - make_interval(days => %s)
             """,
-            (token,),
+            (token, TOKEN_LIFETIME_DAYS),
         )
         row = await cur.fetchone()
     if not row:
@@ -88,9 +95,24 @@ def hash_django_password(raw_password: str, iterations: int = 870_000) -> str:
     return f"pbkdf2_sha256${iterations}${salt}${encoded}"
 
 
+# PBKDF2 is slow on purpose. In a thread it does not hold up the other requests.
+async def verify_password(raw_password: str, encoded: str) -> bool:
+    return await asyncio.to_thread(verify_django_password, raw_password, encoded)
+
+
+async def hash_password(raw_password: str) -> str:
+    return await asyncio.to_thread(hash_django_password, raw_password)
+
+
 async def get_or_create_token(conn: psycopg.AsyncConnection, user_id: int) -> str:
     async with conn.cursor() as cur:
-        await cur.execute("SELECT key FROM authtoken_token WHERE user_id = %s", (user_id,))
+        await cur.execute(
+            """
+            SELECT key FROM authtoken_token
+            WHERE user_id = %s AND created > NOW() - make_interval(days => %s)
+            """,
+            (user_id, TOKEN_RENEW_AFTER_DAYS),
+        )
         row = await cur.fetchone()
         if row:
             return row[0]
@@ -99,7 +121,10 @@ async def get_or_create_token(conn: psycopg.AsyncConnection, user_id: int) -> st
             await cur.execute("SELECT 1 FROM authtoken_token WHERE key = %s", (token_key,))
             if await cur.fetchone() is None:
                 await cur.execute(
-                    "INSERT INTO authtoken_token (key, created, user_id) VALUES (%s, NOW(), %s)",
+                    """
+                    INSERT INTO authtoken_token (key, created, user_id) VALUES (%s, NOW(), %s)
+                    ON CONFLICT (user_id) DO UPDATE SET key = EXCLUDED.key, created = EXCLUDED.created
+                    """,
                     (token_key, user_id),
                 )
                 await conn.commit()

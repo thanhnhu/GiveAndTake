@@ -10,6 +10,7 @@ export const toastMessage = (message) => {
 const SERVER_ERROR_KEYS = {
   'Unable to log in with provided credentials.': 'errors.invalid_credentials',
   'A user with that username already exists.': 'errors.username_exists',
+  'Too many attempts. Please try again in a minute.': 'errors.too_many_attempts',
   'Not found': 'errors.not_found',
   'Permission denied': 'errors.permission_denied',
 }

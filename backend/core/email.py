@@ -1,7 +1,7 @@
-import asyncio
 import logging
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from html import escape
 
 import aiosmtplib
 
@@ -34,16 +34,12 @@ async def _send_email(to: str, subject: str, html_body: str) -> None:
         logger.exception("Failed to send email to %s", to)
 
 
-def send_welcome_email(to: str, username: str) -> None:
-    """Deprecated sync wrapper — use send_welcome_email_async instead."""
-    pass
-
-
 async def send_welcome_email_async(to: str, username: str) -> None:
     """Fire-and-forget welcome email after user registration."""
     if not to or not settings.email_enabled:
         return
 
+    username = escape(username)
     subject = "Chào mừng đến với Give & Take / Welcome to Give & Take"
     html_body = f"""
     <html>

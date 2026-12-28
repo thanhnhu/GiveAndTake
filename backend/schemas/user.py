@@ -1,24 +1,25 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class UserCreate(BaseModel):
-    username: str
-    password: str
-    first_name: str | None = None
-    last_name: str | None = None
-    email: str | None = None
-    is_staff: bool = False
-    is_superuser: bool = False
+    """Registration, open to everybody: no field here may give rights."""
+
+    username: str = Field(min_length=1, max_length=150)
+    password: str = Field(min_length=1, max_length=128)
+    first_name: str | None = Field(default=None, max_length=150)
+    last_name: str | None = Field(default=None, max_length=150)
+    email: str | None = Field(default=None, max_length=254)
 
 
 class UserUpdate(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    username: str | None = None
-    password: str | None = None
-    first_name: str | None = None
-    last_name: str | None = None
-    email: str | None = None
+    username: str | None = Field(default=None, min_length=1, max_length=150)
+    password: str | None = Field(default=None, max_length=128)
+    first_name: str | None = Field(default=None, max_length=150)
+    last_name: str | None = Field(default=None, max_length=150)
+    email: str | None = Field(default=None, max_length=254)
+    # Only a superuser may change these three, see api/users.py
     is_staff: bool | None = None
     is_superuser: bool | None = None
     is_active: bool | None = None
@@ -26,7 +27,6 @@ class UserUpdate(BaseModel):
 
 class UserOut(BaseModel):
     id: int
-    password: str
     last_login: str | None = None
     is_superuser: bool
     username: str

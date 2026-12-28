@@ -86,7 +86,8 @@
     "invalid_credentials": "Tên đăng nhập hoặc mật khẩu không đúng!",
     "username_exists": "Tài khoản đã tồn tại!",
     "not_found": "Không tìm thấy!",
-    "permission_denied": "Bạn không có quyền thực hiện thao tác này!"
+    "permission_denied": "Bạn không có quyền thực hiện thao tác này!",
+    "too_many_attempts": "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau một phút!"
   },
   "taker": {
     "addnew": "Thêm người khó khăn mới"

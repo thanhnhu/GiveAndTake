@@ -151,7 +151,23 @@ Frontend unit tests:
   cd frontend
   npm test
 
-Backend currently uses bootstrap SQL + runtime smoke verification in this branch.
+Backend tests, against a real PostgreSQL. They create a database of their own, `giveandtake_test`, and leave the others alone:
+
+  docker compose up -d postgres
+  cd backend
+  pip install -r requirements-dev.txt
+  pytest
+
+Another server than localhost:5432: set TEST_DB_HOST, TEST_DB_PORT, TEST_DB_USER and TEST_DB_PASSWORD.
+
+GitHub Actions runs both on every push and pull request. Images are built only when the tests pass.
+
+## Accounts
+
+- A sign-in lasts 30 days. A new password signs out every device.
+- Everybody can register, always as a normal user. Rights are given by a superuser with PATCH /api/users/{id}/.
+  The first superuser is set in the database: UPDATE auth_user SET is_superuser = TRUE, is_staff = TRUE WHERE username = '...';
+- Sign-in and registration accept 10 calls per minute from one address.
 
 ## Notes
 

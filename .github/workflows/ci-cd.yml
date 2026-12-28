@@ -113,7 +113,7 @@ jobs:
       # Build Backend nếu thư mục backend/ thay đổi
       - name: Build Backend
         if: needs.changes.outputs.backend == 'true'
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: ./backend
           push: true
@@ -128,7 +128,7 @@ jobs:
       # Build Frontend nếu thư mục frontend/ thay đổi
       - name: Build Frontend
         if: needs.changes.outputs.frontend == 'true'
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: ./frontend
           push: true

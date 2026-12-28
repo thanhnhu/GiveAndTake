@@ -44,7 +44,7 @@ describe('User Store', () => {
 
     expect(userStore.token).toBeNull()
     expect(userStore.user).toBeNull()
-    expect(userStore.error).toBe(loginError)
+    expect(userStore.error).toBe('Invalid credentials')
     expect(userStore.fetchingData).toBe(false)
   })
 

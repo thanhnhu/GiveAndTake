@@ -9,7 +9,7 @@
 # use alpine to reduce the image size
 #FROM node:16.20.2 AS builder
 #RUN apt-get update || : && apt-get install python -y
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 #RUN apk --no-cache --virtual build-dependencies add python3 make g++
 #ENV NODE_ENV=development
 #ENV NODE_OPTIONS=--openssl-legacy-provider
